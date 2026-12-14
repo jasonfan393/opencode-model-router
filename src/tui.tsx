@@ -1,6 +1,6 @@
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { ModelRouterRpc } from "./rpc.js"
-import { formatPriceLabel } from "./grouping.js"
+import { formatPriceLabel, moveSelection, windowRange } from "./grouping.js"
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js"
 
 interface SnapshotEndpoint {
@@ -139,20 +139,48 @@ function Dashboard(props: PanelProps) {
   const context = usePlugin()
   const [snap, setSnap] = createSignal<Snapshot | undefined>(undefined)
   const [error, setError] = createSignal("")
+  const [selected, setSelected] = createSignal(0)
+  let selectionInit = false
+
+  type Row = { group: string; e: SnapshotEndpoint }
+  const rowsFor = (s: Snapshot): Row[] =>
+    s.groups.flatMap((g) => g.endpoints.map((e) => ({ group: g.key, e })))
+  const rows = (): Row[] => {
+    const s = snap()
+    return s ? rowsFor(s) : []
+  }
+  const selectedIndex = () => moveSelection(selected(), 0, rows().length)
+
+  const ensureSelection = (s: Snapshot) => {
+    if (selectionInit) return
+    selectionInit = true
+    const current = context.ui.model.current()
+    const idx = current
+      ? rowsFor(s).findIndex(
+          (r) => r.e.providerID === current.providerID && r.e.id === current.modelID,
+        )
+      : -1
+    setSelected(idx >= 0 ? idx : 0)
+  }
+
+  const moveBy = (delta: number) => {
+    setSelected(moveSelection(selected(), delta, rows().length))
+  }
 
   const refresh = async () => {
     const next = await fetchSnapshot(context, true)
     if (next) {
       setSnap(next)
       setError("")
+      ensureSelection(next)
     } else {
       setError("Router server part unreachable — snapshot unavailable.")
     }
   }
 
-  const toggleApprove = async () => {
+  const toggleApprove = async (): Promise<boolean> => {
     const current = snap()
-    if (!current) return
+    if (!current) return false
     const rpc: any = (context.client as any).rpc(ModelRouterRpc)
     if (!current.approvePaid) {
       const ok = await context.ui.dialog.confirm({
@@ -162,7 +190,7 @@ function Dashboard(props: PanelProps) {
           "They can still be saved as a session default, so review before approving.",
         label: { confirm: "Approve", cancel: "Cancel" },
       })
-      if (!ok) return
+      if (!ok) return false
     }
     try {
       const loc = locOf(context)
@@ -177,20 +205,104 @@ function Dashboard(props: PanelProps) {
         variant: "success",
       })
       await refresh()
+      return value
     } catch {
       context.ui.toast.show({ title: "Model Router", message: "Approval update failed", variant: "error" })
+      return false
+    }
+  }
+
+  const pinSelected = async () => {
+    const row = rows()[selectedIndex()]
+    if (!row) return
+    const rpc: any = (context.client as any).rpc(ModelRouterRpc)
+    const loc = locOf(context)
+    const locArg = loc ? { location: loc } : undefined
+    const pin = () =>
+      rpc.pinModel(
+        { sessionID: props.panel.sessionID, providerID: row.e.providerID, id: row.e.id },
+        locArg,
+      )
+    try {
+      await pin()
+      context.ui.toast.show({
+        title: "Model Router",
+        message: `Switched to ${row.e.providerID}/${row.e.id}`,
+        variant: "success",
+      })
+      await refresh()
+    } catch (error: any) {
+      if (error?.type === "approval_required") {
+        const approved = await toggleApprove()
+        if (!approved) return
+        try {
+          await pin()
+          context.ui.toast.show({
+            title: "Model Router",
+            message: `Switched to ${row.e.providerID}/${row.e.id}`,
+            variant: "success",
+          })
+          await refresh()
+        } catch (retryError: any) {
+          context.ui.toast.show({
+            title: "Model Router",
+            message: `Switch failed: ${retryError?.message ?? retryError?.type ?? "unknown"}`,
+            variant: "error",
+          })
+        }
+        return
+      }
+      context.ui.toast.show({
+        title: "Model Router",
+        message: `Switch failed: ${error?.message ?? error?.type ?? "unknown"}`,
+        variant: "error",
+      })
     }
   }
 
   onMount(async () => {
+    try {
+      props.panel.focus()
+    } catch {
+      // Host may already own focus; the keymap layer still applies.
+    }
     await refresh()
     const rpc: any = (context.client as any).rpc(ModelRouterRpc)
     const off = rpc.events?.on?.("updated", () => void refresh())
     onCleanup(() => off?.())
   })
 
+  // Mirror stock dialog navigation: up/down (also ctrl+p/ctrl+n, j/k),
+  // page up/down, home/end, enter to select.
   context.keymap.layer(() => ({
+    priority: 50,
     commands: [
+      { id: "model-router.panel.prev", title: "Previous endpoint", bind: "up", run: () => moveBy(-1) },
+      { id: "model-router.panel.prev2", title: "Previous endpoint", bind: "ctrl+p", run: () => moveBy(-1) },
+      { id: "model-router.panel.prev3", title: "Previous endpoint", bind: "k", run: () => moveBy(-1) },
+      { id: "model-router.panel.next", title: "Next endpoint", bind: "down", run: () => moveBy(1) },
+      { id: "model-router.panel.next2", title: "Next endpoint", bind: "ctrl+n", run: () => moveBy(1) },
+      { id: "model-router.panel.next3", title: "Next endpoint", bind: "j", run: () => moveBy(1) },
+      { id: "model-router.panel.page-up", title: "Page up", bind: "pageup", run: () => moveBy(-10) },
+      { id: "model-router.panel.page-down", title: "Page down", bind: "pagedown", run: () => moveBy(10) },
+      {
+        id: "model-router.panel.home",
+        title: "First endpoint",
+        bind: "home",
+        run: () => setSelected(0),
+      },
+      {
+        id: "model-router.panel.end",
+        title: "Last endpoint",
+        bind: "end",
+        run: () => setSelected(Math.max(0, rows().length - 1)),
+      },
+      {
+        id: "model-router.panel.select",
+        title: "Switch session to selected endpoint",
+        bind: "return",
+        run: () => void pinSelected(),
+      },
       {
         id: "model-router.panel.approve",
         title: "Toggle paid-route approval",
@@ -218,17 +330,24 @@ function Dashboard(props: PanelProps) {
     const s = snap()
     if (error()) return [error()]
     if (!s) return ["Loading routes…"]
+    const all = rowsFor(s)
+    const sel = moveSelection(selected(), 0, all.length)
+    const { start, end } = windowRange(sel, all.length, 28)
     const out: string[] = [
-      `Model Router — ${s.groups.length} logical models · paid routes ${s.approvePaid ? "APPROVED" : "hidden"} · updated ${s.updatedAt}`,
-      "Keys: a = approve/revoke paid · r = refresh · f = fullscreen",
+      `Model Router — ${s.groups.length} logical models · ${all.length} endpoints · paid routes ${s.approvePaid ? "APPROVED" : "hidden"} · updated ${s.updatedAt}`,
+      "Up/Down (j/k, Ctrl+P/N) move · PgUp/PgDn · Home/End · Enter switch · a approve · r refresh · f fullscreen",
+      `Selected ${all.length > 0 ? sel + 1 : 0}/${all.length}${start > 0 || end < all.length ? ` · showing ${start + 1}-${end}` : ""}`,
       "",
     ]
-    for (const group of s.groups.slice(0, 40)) {
-      out.push(group.key)
-      for (const e of group.endpoints) out.push(endpointLine(e))
-      out.push("")
+    let lastGroup = ""
+    for (let i = start; i < end; i++) {
+      const row = all[i]!
+      if (row.group !== lastGroup) {
+        out.push(row.group)
+        lastGroup = row.group
+      }
+      out.push(`${i === sel ? "›" : " "} ${endpointLine(row.e)}`)
     }
-    if (s.groups.length > 40) out.push(`…and ${s.groups.length - 40} more groups (use /models to switch models)`)
     return out
   }
 

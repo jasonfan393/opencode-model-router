@@ -261,6 +261,33 @@ export function bestFreeEndpoint(groups: readonly ModelGroup[]): RankedEndpoint 
   return pool[0]
 }
 
+/** All endpoints in display order: groups in order, ranked within each group. */
+export function flattenEndpoints(groups: readonly ModelGroup[]): RankedEndpoint[] {
+  return groups.flatMap((g) => g.endpoints as RankedEndpoint[])
+}
+
+/** Move a selection index by delta, clamped to [0, total-1]. */
+export function moveSelection(current: number, delta: number, total: number): number {
+  if (total <= 0) return 0
+  return Math.min(total - 1, Math.max(0, current + delta))
+}
+
+/** A [start, end) window of `size` rows that keeps `selected` visible. */
+export function windowRange(
+  selected: number,
+  total: number,
+  size: number,
+): { start: number; end: number } {
+  if (total <= 0) return { start: 0, end: 0 }
+  const clampedSize = Math.max(1, size)
+  const sel = Math.min(total - 1, Math.max(0, selected))
+  const start = Math.min(
+    Math.max(0, sel - Math.floor(clampedSize / 2)),
+    Math.max(0, total - clampedSize),
+  )
+  return { start, end: Math.min(total, start + clampedSize) }
+}
+
 /** Human-readable one-line summary of a group's best route. */
 export function describeGroup(group: ModelGroup): string {
   const best = group.endpoints[0]
