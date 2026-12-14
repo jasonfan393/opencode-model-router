@@ -5,6 +5,9 @@ import {
   groupModels,
   selectKept,
   bestFreeEndpoint,
+  flattenEndpoints,
+  moveSelection,
+  windowRange,
   type ModelCandidate,
 } from "../src/grouping.js"
 
@@ -120,6 +123,38 @@ describe("selectKept", () => {
 
     const approved = selectKept(groupModels(candidates, {}, { approvePaid: true }), { keepPerGroup: 2 })
     assert.equal(approved.kept.filter((e) => e.key === "model-b").length, 1)
+  })
+})
+
+describe("dashboard navigation helpers", () => {
+  const groups = groupModels([
+    candidate({ providerID: "openrouter", id: "b/model:free", cost: free() }),
+    candidate({ providerID: "openrouter", id: "a/model:free", cost: free() }),
+    candidate({ providerID: "openrouter", id: "a/model", cost: paid(1, 1) }),
+  ])
+
+  it("flattens in group order with ranked endpoints first", () => {
+    const flat = flattenEndpoints(groups)
+    assert.equal(flat.length, 3)
+    assert.equal(flat[0]!.key, "model")
+    assert.equal(flat[0]!.rank, 1)
+  })
+
+  it("clamps selection movement like a stock list", () => {
+    assert.equal(moveSelection(0, -1, 10), 0)
+    assert.equal(moveSelection(0, 1, 10), 1)
+    assert.equal(moveSelection(9, 1, 10), 9)
+    assert.equal(moveSelection(9, -10, 10), 0)
+    assert.equal(moveSelection(5, 10, 3), 2)
+    assert.equal(moveSelection(0, 1, 0), 0)
+  })
+
+  it("windows around the selection", () => {
+    assert.deepEqual(windowRange(0, 100, 10), { start: 0, end: 10 })
+    assert.deepEqual(windowRange(50, 100, 10), { start: 45, end: 55 })
+    assert.deepEqual(windowRange(99, 100, 10), { start: 90, end: 100 })
+    assert.deepEqual(windowRange(0, 5, 10), { start: 0, end: 5 })
+    assert.deepEqual(windowRange(0, 0, 10), { start: 0, end: 0 })
   })
 })
 

@@ -33,7 +33,12 @@ accidentally selecting a paid endpoint.
   never be selected — or silently switched to — by accident.
 - **Display.** A TUI sidebar entry shows the current route, and
   `/model-router` (or the palette command) opens a panel listing every
-  group, its ranked endpoints, prices, limits, and approval state.
+  group, its ranked endpoints, prices, limits, and approval state. The
+  panel mirrors stock dialog navigation: `↑`/`↓` (also `k`/`j` and
+  `ctrl+p`/`ctrl+n`), `PgUp`/`PgDn`, `Home`/`End`, and `Enter` to switch
+  the session to the selected endpoint (paid endpoints prompt for
+  approval first). `a` toggles paid-route approval, `r` refreshes,
+  `f` toggles fullscreen.
 
 ### What it deliberately does not do
 

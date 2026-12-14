@@ -259,6 +259,28 @@ export default Plugin.define({
     const registration = await ctx.rpc.register(ModelRouterRpc, {
       getSnapshot: async () => ensureSnapshot(),
       refresh: async () => refreshSnapshotAndReload(),
+      pinModel: async (input: unknown, rpcCtx: any) => {
+        const { sessionID, providerID, id } = input as {
+          sessionID: string
+          providerID: string
+          id: string
+        }
+        const endpoint = lastGroups
+          .flatMap((g) => g.endpoints)
+          .find((e) => e.providerID === providerID && e.id === id)
+        if (!endpoint) {
+          return rpcCtx.error("not_found", "Unknown or removed endpoint", { providerID, id })
+        }
+        if (endpoint.approval !== "auto") {
+          return rpcCtx.error(
+            "approval_required",
+            "Endpoint requires paid-route approval",
+            { providerID, id },
+          )
+        }
+        await ctx.session.switchModel({ sessionID, model: { providerID, id } })
+        return { providerID, id }
+      },
       setApprovePaid: async (input: unknown) => {
         const { value: requested } = input as { value: boolean }
         const value = await setApprovePaid(requested)

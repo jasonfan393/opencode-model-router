@@ -6,6 +6,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- Dashboard arrow-key navigation mirroring stock dialog controls
+  (`↑`/`↓`, `ctrl+p`/`ctrl+n`, `j`/`k`, `PgUp`/`PgDn`, `Home`/`End`)
+  with a visible selection window, and `Enter` to switch the session to
+  the selected endpoint (approval-gated for paid endpoints) via the new
+  `pinModel` RPC.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

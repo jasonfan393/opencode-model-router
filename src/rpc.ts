@@ -61,6 +61,47 @@ export const ModelRouterRpc = Rpc.define({
       input: { type: "object", additionalProperties: false },
       output: snapshotSchema,
     },
+    pinModel: {
+      input: {
+        type: "object",
+        properties: {
+          sessionID: { type: "string" },
+          providerID: { type: "string" },
+          id: { type: "string" },
+        },
+        required: ["sessionID", "providerID", "id"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: {
+          providerID: { type: "string" },
+          id: { type: "string" },
+        },
+        required: ["providerID", "id"],
+        additionalProperties: false,
+      },
+      errors: {
+        approval_required: {
+          type: "object",
+          properties: {
+            providerID: { type: "string" },
+            id: { type: "string" },
+          },
+          required: ["providerID", "id"],
+          additionalProperties: false,
+        },
+        not_found: {
+          type: "object",
+          properties: {
+            providerID: { type: "string" },
+            id: { type: "string" },
+          },
+          required: ["providerID", "id"],
+          additionalProperties: false,
+        },
+      },
+    },
   },
   events: {
     updated: {
